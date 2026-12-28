@@ -1,12 +1,14 @@
 # streamsight
 
+[![CI](https://github.com/fouad3966/streamsight/actions/workflows/ci.yml/badge.svg)](https://github.com/fouad3966/streamsight/actions/workflows/ci.yml)
+
 Counts people per zone in a video, in real time, and raises an alert when a zone is crowded.
 
 A producer runs YOLO on a video and sends one event per detected person to Apache Kafka. Spark Structured Streaming turns the events into metrics per zone and per 10-second window. The results go to PostgreSQL and a Streamlit dashboard.
 
 ![Dashboard showing three zones, their average number of people over time and one crowding alert](docs/dashboard.png)
 
-*A real run on OpenCV's `vtest.avi`. The `junction` zone went over its limit in one window.*
+*A real run on OpenCV's `vtest.avi`. The `junction` zone went over its limit in one window. [How to read the dashboard](#how-to-read-the-dashboard)*
 
 ## What it does
 
@@ -17,6 +19,32 @@ A producer runs YOLO on a video and sends one event per detected person to Apach
 - **Survives a crash:** Spark continues from its checkpoint, and writing a window twice does not create a second row.
 
 **Privacy:** it only counts boxes. There is no face recognition, no identification and no tracking of a person from one frame to the next. Images are never sent or stored.
+
+## How to read the dashboard
+
+### 1. The zones
+
+The camera image is divided into zones. You draw them in `config/zones.yaml`, and each one has its own limit.
+
+<img src="docs/zones.png" width="560" alt="Three zones drawn on an empty image: back_walk, main_path and junction. Grey dots show where people were detected.">
+
+Each grey dot is the position of one person's feet in one frame of the sample video (2,288 detections). Dots outside the zones are not counted. The picture has no camera image on purpose (see [Licence](#licence)).
+
+### 2. One card per zone
+
+<img src="docs/chart-details.png" width="370" alt="Card of the junction zone, with the details of one window shown under the mouse">
+
+- **Big number:** average number of people in the latest finished 10-second window.
+- **Status:** 🟢 Normal, or 🔴 Crowded when the average reaches the limit. The peak is the highest number of people in a single frame.
+- **Chart:** the blue line is the average per window, and the dashed red line is the limit. Move the mouse over a point to see its details.
+
+### 3. Alerts and rejected messages
+
+![Dashboard with the junction zone marked as crowded, one crowding alert and three rejected messages](docs/dashboard-crowded.png)
+
+Here `junction` has 4.3 people on average and a limit of 4, so it is crowded and appears under **Crowding alerts**. **Rejected messages** shows how many bad messages arrived, and why they were refused.
+
+*This is the same video, stopped after 26 seconds. I added three broken messages by hand to show how they are handled.*
 
 ## Quick start
 
@@ -65,18 +93,17 @@ One camera at 5 frames per second with 6 people sends about 35 events per second
 
 **About the mAP:** the coco128 images come from the data YOLO was trained on. The score shows that the model is loaded and used correctly. It does not show how well it works on new images, and it is higher than a fair test would give.
 
-## What is tested, and what is not yet
+## What is tested
 
 | Part | Status |
 |---|---|
 | Event format, zones, windows, late events, duplicates, bad messages | Automated tests (`pytest`, with a real Spark stream) |
-| Kafka producer | Tested against the mock broker of librdkafka, not a real one |
+| Kafka producer | Tests with the mock broker of librdkafka, and the real broker in the CI smoke test |
 | Real video to PostgreSQL | Run in full and also live, with files in place of Kafka |
 | Crash recovery | The Spark job was killed in the middle of a batch and restarted. All windows were still correct |
-| Docker Compose stack, real Kafka broker, Spark's Kafka connector | **Not tested until the GitHub Actions workflow has passed.** Its `smoke` job starts the full stack and checks the results |
+| Docker Compose stack, real Kafka broker, Spark's Kafka connector | The CI smoke test starts the full stack. It checks that results arrive for all three zones, that people are counted, that a broken message is stored as rejected, that Spark continues after being killed, and that the dashboard is up |
 
-<!-- After the first green run, change the last row and add the badge:
-![CI](https://github.com/fouad3966/streamsight/actions/workflows/ci.yml/badge.svg) -->
+The speed, delay and "21 of 21 windows" results above were measured with files in place of Kafka. The smoke test checks that the full stack works, not how fast it is or that every count is exact.
 
 ## Limitations
 
