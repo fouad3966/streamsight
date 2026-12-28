@@ -1,0 +1,18 @@
+.venv/
+venv/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.env
+# Downloaded or generated, never committed
+/assets
+/data/
+*.pt
+*.avi
+spark-warehouse/
+metastore_db/
+derby.log
+build/
+dist/

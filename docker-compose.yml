@@ -1,0 +1,92 @@
+# docker compose up --build
+# Dashboard: http://localhost:8501
+name: streamsight
+
+x-app: &app
+  init: true
+  restart: on-failure
+  environment:
+    STREAMSIGHT_KAFKA_BOOTSTRAP: kafka:19092
+    STREAMSIGHT_KAFKA_TOPIC: detections
+    STREAMSIGHT_CHECKPOINT_DIR: /data/checkpoints
+    # A password for local use only. Change it in a .env file.
+    STREAMSIGHT_DATABASE_URL: postgresql://streamsight:${POSTGRES_PASSWORD:-local-only}@postgres:5432/streamsight
+
+services:
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: CONTROLLER://:29093,INTERNAL://:19092,HOST://:9092
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,INTERNAL:PLAINTEXT,HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 24
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      CLUSTER_ID: 4L6g3nShT-eMCtK--X86sw
+    ports: ["127.0.0.1:9092:9092"]
+    volumes: ["kafka-data:/var/lib/kafka/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null"]
+      interval: 5s
+      timeout: 15s
+      retries: 24
+
+  create-topic:
+    image: apache/kafka:3.9.1
+    depends_on:
+      kafka: { condition: service_healthy }
+    command:
+      - /opt/kafka/bin/kafka-topics.sh
+      - --bootstrap-server=kafka:19092
+      - --create
+      - --if-not-exists
+      - --topic=detections
+      - --partitions=3
+      - --replication-factor=1
+
+  postgres:
+    image: postgres:16.10
+    environment:
+      POSTGRES_USER: streamsight
+      POSTGRES_DB: streamsight
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-only}
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h localhost -U streamsight"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  producer:
+    <<: *app
+    build: { context: ., dockerfile: docker/Dockerfile, target: producer }
+    depends_on:
+      create-topic: { condition: service_completed_successfully }
+
+  stream:
+    <<: *app
+    build: { context: ., dockerfile: docker/Dockerfile, target: stream }
+    depends_on:
+      create-topic: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+    volumes: ["checkpoints:/data/checkpoints"]
+
+  dashboard:
+    <<: *app
+    build: { context: ., dockerfile: docker/Dockerfile, target: dashboard }
+    depends_on:
+      postgres: { condition: service_healthy }
+    ports: ["127.0.0.1:8501:8501"]
+
+volumes:
+  kafka-data:
+  postgres-data:
+  checkpoints:

@@ -1,0 +1,13 @@
+.git
+.venv
+venv
+assets
+data
+tests
+docs
+**/__pycache__
+**/*.egg-info
+.env
+.*_cache
+build
+dist
