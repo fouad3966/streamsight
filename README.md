@@ -155,6 +155,6 @@ The code is under the [GNU AGPL-3.0-or-later](LICENSE). Ultralytics YOLO is unde
 
 The weights, the video and the images are not in this repository. `scripts/download_assets.py` gets them from their original addresses. The video comes from the OpenCV repository (Apache-2.0), but I found no separate licence for the footage, so no frame of it is shown here. The coco128 archive contains a GPL-3.0 licence file, and the photos in COCO belong to their Flickr authors.
 
-## Credits
+## Author
 
-Built by Mohamed Fouad Rabahi with the assistance of Claude (Anthropic), which wrote most of the first version of the code and documentation.
+Mohamed Fouad Rabahi, ESI-SBA
